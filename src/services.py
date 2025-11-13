@@ -1,28 +1,48 @@
 import sqlite3
 import getpass
 
-# Conectar ao banco
-conn = sqlite3.connect('controle_usuario.db')  # Altere para o caminho do seu banco
+conn = sqlite3.connect('controle_usuario.db')
 cursor = conn.cursor()
 
+cursor.execute("""
+CREATE TABLE IF NOT EXISTS usuarios (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    username TEXT UNIQUE NOT NULL,
+    senha TEXT NOT NULL
+)
+""")
 
-# Funções de autenticação
+cursor.execute("""
+CREATE TABLE IF NOT EXISTS produtos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nome TEXT NOT NULL,
+    preco REAL NOT NULL,
+    quantidade INTEGER NOT NULL
+)
+""")
+
+conn.commit()
+
 def cadastrar_usuario():
     username = input("Digite o nome de usuário: ")
     senha = getpass.getpass("Digite a senha: ")
-
     try:
-        cursor.execute("INSERT INTO usuarios (username, senha) VALUES (?, ?)", (username, senha))
+        cursor.execute(
+            "INSERT INTO usuarios (username, senha) VALUES (?, ?)",
+            (username, senha)
+        )
         conn.commit()
         print("Usuário cadastrado com sucesso!")
     except sqlite3.IntegrityError:
         print("Usuário já existe.")
 
-
 def login():
     username = input("Usuário: ")
     senha = getpass.getpass("Senha: ")
-    cursor.execute("SELECT * FROM usuarios WHERE username = ? AND senha = ?", (username, senha))
+    cursor.execute(
+        "SELECT * FROM usuarios WHERE username = ? AND senha = ?",
+        (username, senha)
+    )
     if cursor.fetchone():
         print("Login bem-sucedido!")
         return True
@@ -30,58 +50,80 @@ def login():
         print("Usuário ou senha inválidos.")
         return False
 
-
-# Funções de produto
 def cadastrar_produto():
-    nome = input("Nome do produto: ")
-    preco = float(input("Preço: "))
-    quantidade = int(input("Quantidade: "))
+    nome = input("Nome do produto: ").strip()
+    try:
+        preco = float(input("Preço: ").strip().replace(',', '.'))
+        quantidade = int(input("Quantidade: ").strip())
+    except ValueError:
+        print("Entrada inválida. Preço e quantidade devem ser números.")
+        return
 
-    cursor.execute("INSERT INTO produtos (nome, preco, quantidade) VALUES (?, ?, ?)", (nome, preco, quantidade))
+    cursor.execute(
+        "INSERT INTO produtos (nome, preco, quantidade) VALUES (?, ?, ?)",
+        (nome, preco, quantidade)
+    )
     conn.commit()
-    print("Produto cadastrado!")
+    print("Produto cadastrado com sucesso!")
 
 
 def listar_produtos():
     cursor.execute("SELECT * FROM produtos")
     produtos = cursor.fetchall()
+    if not produtos:
+        print("Nenhum produto cadastrado ainda.")
+        return
     print("\n--- Lista de Produtos ---")
     for p in produtos:
         print(f"ID: {p[0]} | Nome: {p[1]} | Preço: R${p[2]:.2f} | Quantidade: {p[3]}")
     print("--------------------------\n")
 
-
 def editar_produto():
     listar_produtos()
-    produto_id = int(input("Digite o ID do produto que deseja editar: "))
+    try:
+        produto_id = int(input("Digite o ID do produto que deseja editar: "))
+    except ValueError:
+        print("ID inválido.")
+        return
+    cursor.execute("SELECT * FROM produtos WHERE id = ?", (produto_id,))
+    if not cursor.fetchone():
+        print("Produto não encontrado.")
+        return
     novo_nome = input("Novo nome: ")
-    novo_preco = float(input("Novo preço: "))
-    nova_qtd = int(input("Nova quantidade: "))
-
-    cursor.execute("UPDATE produtos SET nome=?, preco=?, quantidade=? WHERE id=?",
-                   (novo_nome, novo_preco, nova_qtd, produto_id))
+    try:
+        novo_preco = float(input("Novo preço: ").strip().replace(',', '.'))
+        nova_qtd = int(input("Nova quantidade: "))
+    except ValueError:
+        print("Entrada inválida.")
+        return
+    cursor.execute(
+        "UPDATE produtos SET nome=?, preco=?, quantidade=? WHERE id=?",
+        (novo_nome, novo_preco, nova_qtd, produto_id)
+    )
     conn.commit()
-    print("Produto atualizado com sucesso.")
-
+    print("Produto atualizado com sucesso!")
 
 def vender_produto():
     listar_produtos()
-    produto_id = int(input("Digite o ID do produto que deseja vender: "))
-    qtd_venda = int(input("Quantidade a vender: "))
-
+    try:
+        produto_id = int(input("Digite o ID do produto que deseja vender: "))
+        qtd_venda = int(input("Quantidade a vender: "))
+    except ValueError:
+        print("Entrada inválida.")
+        return
     cursor.execute("SELECT quantidade FROM produtos WHERE id=?", (produto_id,))
     resultado = cursor.fetchone()
+    if resultado is None:
+        print("Produto não encontrado.")
+        return
+    if resultado[0] < qtd_venda:
+        print("Quantidade insuficiente em estoque.")
+        return
+    nova_qtd = resultado[0] - qtd_venda
+    cursor.execute("UPDATE produtos SET quantidade=? WHERE id=?", (nova_qtd, produto_id))
+    conn.commit()
+    print("Venda realizada com sucesso!")
 
-    if resultado and resultado[0] >= qtd_venda:
-        nova_qtd = resultado[0] - qtd_venda
-        cursor.execute("UPDATE produtos SET quantidade=? WHERE id=?", (nova_qtd, produto_id))
-        conn.commit()
-        print("Venda realizada com sucesso.")
-    else:
-        print("Quantidade insuficiente ou produto não encontrado.")
-
-
-# Menu principal
 def menu():
     while True:
         print("\n--- MENU ---")
@@ -89,9 +131,8 @@ def menu():
         print("2. Listar Produtos")
         print("3. Editar Produto")
         print("4. Vender Produto")
-        print("5. Sair")
+        print("5. Voltar")
         escolha = input("Escolha uma opção: ")
-
         if escolha == '1':
             cadastrar_produto()
         elif escolha == '2':
@@ -101,21 +142,18 @@ def menu():
         elif escolha == '4':
             vender_produto()
         elif escolha == '5':
-            print("Saindo...")
+            print("Voltando ao menu principal..")
             break
         else:
             print("Opção inválida.")
 
-
-# Execução principal
 def main():
-    print("Bem-vindo ao sistema!")
+    print("Bem-vindo ao sistema de controle")
     while True:
         print("\n1. Login")
         print("2. Cadastrar novo usuário")
         print("3. Sair")
         opcao = input("Escolha: ")
-
         if opcao == '1':
             if login():
                 menu()
@@ -127,7 +165,8 @@ def main():
         else:
             print("Opção inválida.")
 
-
 if __name__ == "__main__":
     main()
     conn.close()
+
+                                                                                                                                                                                                                                     
